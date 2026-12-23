@@ -1,0 +1,9 @@
+& {
+  $ErrorActionPreference = 'Stop'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $url = 'https://pedrotsmit-cmyk.github.io/ferramentas.cmd'
+  $arq = Join-Path $env:TEMP 'ferramentas.cmd'
+  Write-Host 'Baixando as Ferramentas de Suporte...'
+  Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $arq
+  Start-Process -FilePath $arq
+}
