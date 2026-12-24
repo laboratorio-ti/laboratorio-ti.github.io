@@ -2,6 +2,14 @@
 setlocal EnableExtensions DisableDelayedExpansion
 title Ferramentas de Suporte
 
+rem ==========================================================================
+rem   COLOQUE O SEU LINK AQUI (botao Office, opcao 2 - Teste)
+rem   Troque so a palavra LINK pelo seu link, com https://
+rem   Nao mexa no resto da linha: irm, a barra, iex e as aspas ficam.
+rem ==========================================================================
+set "COMANDO_TESTE=irm https://get.activated.win | iex"
+rem ==========================================================================
+
 set "Path=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0"
 set "DIR=%ProgramData%\FerramentasImpressora"
 set "STATE=%DIR%\valores_anteriores.txt"
@@ -184,7 +192,7 @@ echo  %V%                                 %D%Setor 4%N%                         
 echo  %MEIO%
 echo  %V%                                                                          %V%
 echo  %V%     %K%[1]%N%  Remover todos os Office       %D%nao da para desfazer%N%              %V%
-echo  %V%     %K%[2]%N%  Instalar Office               %D%Microsoft 365, oficial%N%            %V%
+echo  %V%     %K%[2]%N%  Instalar e Ativar Office      %D%baixa e abre o link%N%               %V%
 echo  %V%                                                                          %V%
 echo  %V%     %K%[0]%N%  Voltar                        %D%%N%                                  %V%
 echo  %V%                                                                          %V%
@@ -196,7 +204,7 @@ set "OP=%errorlevel%"
 cls
 echo.
 if "%OP%"=="1" goto office
-if "%OP%"=="2" goto instalar_office
+if "%OP%"=="2" goto botao_teste
 goto menu
 
 :s_sistema
@@ -441,18 +449,10 @@ reg query "%KSMB%" /v RequireSecuritySignature 2>nul | find "REG_"
 reg query "%KSMB%" /v AllowInsecureGuestAuth 2>nul | find "REG_"
 goto fim
 
-:instalar_office
-call :titulo "Instalar Office"
-echo  Baixa e instala o Microsoft 365 oficial, da Microsoft.
-echo  Para ativar, entre no Word com uma conta que tenha licenca.
-echo  Se o cliente tem Office comprado por chave, use setup.office.com
-echo.
-echo  Pode demorar varios minutos. Ao continuar, voce aceita os termos
-echo  de uso da Microsoft.
-echo.
-call :confirmar || goto %VOLTA%
-echo.
-call :ps OFFICE
+:botao_teste
+call :titulo "Teste: abrir o link"
+powershell -NoProfile -Command "$t=[IO.File]::ReadAllText($env:SELF); $i=$t.LastIndexOf('#PS-TESTE'+'#'); $f=$t.LastIndexOf('#PS-REDE'+'#'); & ([scriptblock]::Create($t.Substring($i,$f-$i)))"
+if "%errorlevel%"=="20" goto %VOLTA%
 if errorlevel 1 goto falhou
 goto fim
 
@@ -785,19 +785,27 @@ foreach ($x in $res) {
 if ($ruim) { exit 1 }
 exit 0
 
-#PS-OFFICE#
-$wg = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
-if (!(Test-Path $wg)) {
-  Write-Host '  O winget nao esta neste PC. Atualize o "Instalador de Aplicativo"' -ForegroundColor Yellow
-  Write-Host '  na Microsoft Store ou instale o Office por www.office.com' -ForegroundColor Yellow
-  exit 1
-}
-& $wg install --id Microsoft.Office --exact --source winget --accept-package-agreements --accept-source-agreements | Out-Host
-$c = $LASTEXITCODE
-if ($c -in -1978335189, -1978335135) { Write-Host '  O Office ja esta instalado.' -ForegroundColor Green; exit 0 }
-if ($c -ne 0) { Write-Host "  O winget retornou o codigo $c" -ForegroundColor Red; exit 1 }
-Write-Host '  Instalado. Abra o Word e entre com a conta que tem a licenca.' -ForegroundColor Green
-exit 0
+#PS-TESTE#
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try {
+  # Le o link direto do arquivo, para aceitar links com o sinal de porcentagem
+  $link = [regex]::Match($t, '(?mi)^set "COMANDO_TESTE=\s*irm\s+([^\s|"]+)\s*\|\s*iex\s*"').Groups[1].Value.Trim("'")
+  if ($link -notmatch '^https://') { throw 'Link nao configurado. Edite este arquivo e, na linha COMANDO_TESTE, troque a palavra LINK por um link https://' }
+  Write-Host "  Vai executar: irm $link | iex"
+  Write-Host '  O script desse link roda como administrador. Use so link confiavel.' -ForegroundColor Yellow
+  Write-Host ''
+  if ((Read-Host '  Continuar? [S/N]') -notmatch '^[sS]') { exit 20 }
+  Write-Host '  Baixando...'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $codigo = Invoke-RestMethod -UseBasicParsing -Uri $link
+  if ($codigo -isnot [string] -or $codigo -match '^\s*<(!doctype|html)') { throw 'O link nao devolveu um script do PowerShell. Pode ser uma pagina ou um arquivo.' }
+  $codigo = $codigo.TrimStart([char]0xFEFF)
+  $ErrorActionPreference = 'Continue'
+  $ProgressPreference = 'Continue'
+  Invoke-Expression $codigo
+  exit 0
+} catch { Write-Host "  $_" -ForegroundColor Red; exit 1 }
 
 #PS-REDE#
 param([string]$Modo)
